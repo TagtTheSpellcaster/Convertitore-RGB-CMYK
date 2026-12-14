@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Convertitore RGB → CMYK</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Inter & JetBrains Mono per massima nitidezza -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+          },
+          colors: {
+            canvas: '#141619',
+            panel: '#1e2228',
+            recessed: '#16191e',
+            stroke: '#2f3540',
+            accent: '#4f8cff',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Garanzia di assenza scroll su desktop e transizioni fluide */
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      background-color: #141619;
+      color: #eef1f5;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* Nasconde l'input color nativo mantenendolo cliccabile sopra il pulsante */
+    .color-trigger input[type="color"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex items-center justify-center p-3 sm:p-4 selection:bg-accent/30 selection:text-white">
+  <!-- Contenitore principale compatto -->
+  <main class="w-full max-w-[440px] bg-panel border border-stroke rounded-xl p-5 shadow-2xl">
+    <!-- Intestazione -->
+    <header class="mb-4">
+      <h1 class="text-[17px] font-semibold tracking-tight text-[#eef1f5]">
+        Convertitore RGB → CMYK
+      </h1>
+      <p class="text-xs text-[#9aa3b2] mt-0.5">
+        Incolla o digita un valore RGB/Hex per ottenere le percentuali CMYK.
+      </p>
+    </header>
+
+    <!-- Input principale -->
+    <section class="mb-3">
+      <label for="rgbInput" class="block text-[11px] font-medium uppercase tracking-wider text-[#9aa3b2] mb-1.5">
+        Valore RGB / Hex
+      </label>
+      <input
+        id="rgbInput"
+        type="text"
+        autofocus
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="es. 180, 72, 34 | rgb(180,72,34) | #B44822"
+        class="w-full px-3 py-2.5 rounded-lg bg-recessed border border-stroke text-sm font-mono text-[#eef1f5] placeholder-[#5c6575] focus:outline-none focus:border-accent transition-colors"
+      />
+    </section>
+
+    <!-- Barra strumenti -->
+    <section class="flex flex-wrap gap-2 mb-3.5">
+      <!-- Selettore colore nativo integrato -->
+      <div class="color-trigger relative inline-flex">
+        <button
+          type="button"
+          class="px-3 py-2 rounded-lg bg-[#282e37] hover:bg-[#323a46] border border-stroke text-xs font-medium text-[#eef1f5] transition-colors"
+        >
+          Palette browser
+        </button>
+        <input id="nativePicker" type="color" value="#b44822" aria-label="Selettore colore nativo" />
+      </div>
+
+      <!-- EyeDropper API (visibile solo se supportata) -->
+      <button
+        id="eyeDropperBtn"
+        type="button"
+        class="px-3 py-2 rounded-lg bg-[#282e37] hover:bg-[#323a46] border border-stroke text-xs font-medium text-[#eef1f5] transition-colors"
+      >
+        Contagocce schermo
+      </button>
+
+      <!-- Lettura clipboard -->
+      <button
+        id="pasteBtn"
+        type="button"
+        class="px-3 py-2 rounded-lg bg-[#282e37] hover:bg-[#323a46] border border-stroke text-xs font-medium text-[#eef1f5] transition-colors ml-auto"
+      >
+        Incolla appunti
+      </button>
+    </section>
+
+    <!-- Selettore algoritmo di separazione -->
+    <section class="mb-3.5">
+      <label for="modeSelect" class="block text-[11px] font-medium uppercase tracking-wider text-[#9aa3b2] mb-1.5">
+        Metodo di conversione
+      </label>
+      <select
+        id="modeSelect"
+        class="w-full px-3 py-2 rounded-lg bg-recessed border border-stroke text-xs font-sans text-[#eef1f5] focus:outline-none focus:border-accent transition-colors cursor-pointer"
+      >
+        <option value="direct">Formula diretta (matematica pura)</option>
+        <option value="gcr">GCR leggero (sposta parte dei neutri su K)</option>
+      </select>
+    </section>
+
+    <!-- Riquadro anteprima swatch + metadati tecnici -->
+    <section class="grid grid-cols-[76px_1fr] gap-3 items-center bg-recessed border border-stroke rounded-lg p-2.5 mb-3.5">
+      <div
+        id="swatch"
+        class="w-[76px] h-[56px] rounded-md border border-white/15 shadow-inner transition-colors duration-100"
+        style="background-color: rgb(180, 72, 34);"
+      ></div>
+      <div class="font-mono text-[11.5px] leading-[1.55] text-[#9aa3b2]">
+        <div class="flex justify-between">
+          <span>RGB (0-255):</span>
+          <strong id="outRgb" class="text-[#eef1f5] font-semibold">180, 72, 34</strong>
+        </div>
+        <div class="flex justify-between">
+          <span>HEX:</span>
+          <strong id="outHex" class="text-[#eef1f5] font-semibold">#B44822</strong>
+        </div>
+        <div class="flex justify-between">
+          <span>Normalizzato:</span>
+          <strong id="outNorm" class="text-[#eef1f5] font-semibold">0.71, 0.28, 0.13</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Griglia a 4 colonne dei canali CMYK -->
+    <section class="grid grid-cols-4 gap-2 mb-3.5" aria-label="Canali CMYK">
+      <div class="bg-recessed border border-stroke rounded-lg py-2.5 px-1.5 text-center">
+        <div class="text-[10px] font-bold tracking-wider text-cyan-400/90 uppercase">Cyan (C)</div>
+        <div id="valC" class="font-mono text-lg font-bold text-[#eef1f5] mt-0.5">0%</div>
+      </div>
+      <div class="bg-recessed border border-stroke rounded-lg py-2.5 px-1.5 text-center">
+        <div class="text-[10px] font-bold tracking-wider text-fuchsia-400/90 uppercase">Magenta (M)</div>
+        <div id="valM" class="font-mono text-lg font-bold text-[#eef1f5] mt-0.5">60%</div>
+      </div>
+      <div class="bg-recessed border border-stroke rounded-lg py-2.5 px-1.5 text-center">
+        <div class="text-[10px] font-bold tracking-wider text-amber-300/90 uppercase">Yellow (Y)</div>
+        <div id="valY" class="font-mono text-lg font-bold text-[#eef1f5] mt-0.5">81%</div>
+      </div>
+      <div class="bg-recessed border border-stroke rounded-lg py-2.5 px-1.5 text-center">
+        <div class="text-[10px] font-bold tracking-wider text-[#9aa3b2] uppercase">Key (K)</div>
+        <div id="valK" class="font-mono text-lg font-bold text-[#eef1f5] mt-0.5">29%</div>
+      </div>
+    </section>
+
+    <!-- Riga copia rapida -->
+    <section class="flex items-center justify-between gap-2 bg-recessed border border-stroke rounded-lg pl-3 pr-1.5 py-1.5">
+      <span id="copyString" class="font-mono text-xs text-[#eef1f5] truncate select-all">
+        0, 60, 81, 29
+      </span>
+      <button
+        id="copyBtn"
+        type="button"
+        class="shrink-0 px-3 py-1.5 rounded-md bg-accent hover:brightness-110 text-xs font-medium text-white transition"
+      >
+        Copia CMYK
+      </button>
+    </section>
+
+    <!-- Messaggio discreto di stato -->
+    <footer id="status" role="status" aria-live="polite" class="text-[11.5px] text-sky-300/90 min-h-[18px] mt-2"></footer>
+  </main>
+
+  <script>
+    /**
+     * Convertitore RGB/Hex -> CMYK in tempo reale
+     * Nessuna dipendenza esterna richiesta oltre Tailwind CDN.
+     */
+    (function () {
+      const rgbInput = document.getElementById("rgbInput");
+      const nativePicker = document.getElementById("nativePicker");
+      const eyeDropperBtn = document.getElementById("eyeDropperBtn");
+      const pasteBtn = document.getElementById("pasteBtn");
+      const modeSelect = document.getElementById("modeSelect");
+      const copyBtn = document.getElementById("copyBtn");
+      const statusEl = document.getElementById("status");
+
+      const swatch = document.getElementById("swatch");
+      const outRgb = document.getElementById("outRgb");
+      const outHex = document.getElementById("outHex");
+      const outNorm = document.getElementById("outNorm");
+      const valC = document.getElementById("valC");
+      const valM = document.getElementById("valM");
+      const valY = document.getElementById("valY");
+      const valK = document.getElementById("valK");
+      const copyString = document.getElementById("copyString");
+
+      // Colore iniziale di esempio subito leggibile
+      let currentRgb = [180, 72, 34];
+      let currentCopyText = "0, 60, 81, 29";
+      let statusTimer = null;
+
+      // Nasconde il pulsante contagocce se window.EyeDropper non è supportato dal browser
+      if (!("EyeDropper" in window)) {
+        eyeDropperBtn.style.display = "none";
+      }
+
+      /**
+       * Mostra un messaggio di stato temporaneo senza bloccare l'interfaccia
+       */
+      function setStatus(message, isWarning = false) {
+        clearTimeout(statusTimer);
+        statusEl.textContent = message;
+        statusEl.className = isWarning
+          ? "text-[11.5px] text-amber-300/95 min-h-[18px] mt-2"
+          : "text-[11.5px] text-sky-300/90 min-h-[18px] mt-2";
+
+        if (message) {
+          statusTimer = setTimeout(() => {
+            statusEl.textContent = "";
+          }, 4000);
+        }
+      }
+
+      /**
+       * Limita un numero nell'intervallo intero [0, 255]
+       */
+      function clampByte(n) {
+        return Math.max(0, Math.min(255, Math.round(n)));
+      }
+
+      /**
+       * Analizza stringhe flessibili:
+       * - #RGB o #RRGGBB (con o senza #)
+       * - Percentuali: "50%, 25%, 0%"
+       * - Triplette numeriche: "180, 72, 34", "rgb(180, 72, 34)", "180 72 34"
+       */
+      function parseInputColor(raw) {
+        if (!raw || typeof raw !== "string") return null;
+        const s = raw.trim();
+
+        // 1. Formato esadecimale compatto (#RGB)
+        const hex3 = s.match(/^#?([0-9a-fA-F]{3})$/);
+        if (hex3) {
+          const [r, g, b] = hex3[1].split("").map((ch) => parseInt(ch + ch, 16));
+          return [r, g, b];
+        }
+
+        // 2. Formato esadecimale esteso (#RRGGBB)
+        const hex6 = s.match(/^#?([0-9a-fA-F]{6})$/);
+        if (hex6) {
+          const val = parseInt(hex6[1], 16);
+          return [(val >> 16) & 255, (val >> 8) & 255, val & 255];
+        }
+
+        // 3. Formato percentuale (es. "50%, 25%, 0%")
+        const pctMatches = [...s.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)];
+        if (pctMatches.length >= 3) {
+          return pctMatches.slice(0, 3).map((m) => {
+            const pct = parseFloat(m[1].replace(",", "."));
+            return clampByte((Math.max(0, Math.min(100, pct)) / 100) * 255);
+          });
+        }
+
+        // 4. Triplette numeriche (es. "180, 72, 34", "rgb(180 72 34)", "180/72/34")
+        const numMatches = s.match(/\d+(?:[.,]\d+)?/g);
+        if (numMatches && numMatches.length >= 3) {
+          return numMatches.slice(0, 3).map((n) => clampByte(parseFloat(n.replace(",", "."))));
+        }
+
+        return null;
+      }
+
+      /**
+       * Conversione matematica diretta RGB -> CMYK
+       */
+      function rgbToCmykDirect(r, g, b) {
+        const r1 = r / 255;
+        const g1 = g / 255;
+        const b1 = b / 255;
+        const k = 1 - Math.max(r1, g1, b1);
+
+        if (k >= 0.999999) {
+          return [0, 0, 0, 100];
+        }
+
+        const c = (1 - r1 - k) / (1 - k);
+        const m = (1 - g1 - k) / (1 - k);
+        const y = (1 - b1 - k) / (1 - k);
+
+        return [
+          Math.round(c * 100),
+          Math.round(m * 100),
+          Math.round(y * 100),
+          Math.round(k * 100),
+        ];
+      }
+
+      /**
+       * Conversione con euristica GCR (Gray Component Replacement) leggera:
+       * sostituisce parte della componente grigia comune CMY con inchiostro nero K.
+       */
+      function rgbToCmykGcr(r, g, b) {
+        const cRaw = (255 - r) / 255;
+        const mRaw = (255 - g) / 255;
+        const yRaw = (255 - b) / 255;
+
+        const common = Math.min(cRaw, mRaw, yRaw);
+        const k = Math.min(1, common * 1.35);
+        const factor = common > 0 ? k / common : 0;
+
+        const c = Math.max(0, cRaw - common * factor);
+        const m = Math.max(0, mRaw - common * factor);
+        const y = Math.max(0, yRaw - common * factor);
+
+        return [
+          Math.round(c * 100),
+          Math.round(m * 100),
+          Math.round(y * 100),
+          Math.round(k * 100),
+        ];
+      }
+
+      /**
+       * Formatta una tripletta RGB in stringa #RRGGBB maiuscola
+       */
+      function toHex(r, g, b) {
+        return (
+          "#" +
+          [r, g, b]
+            .map((v) => v.toString(16).padStart(2, "0").toUpperCase())
+            .join("")
+        );
+      }
+
+      /**
+       * Aggiorna tutta l'interfaccia in base al colore RGB corrente
+       */
+      function render(rgb, syncInput = false) {
+        const [r, g, b] = rgb;
+        currentRgb = [r, g, b];
+
+        const [c, m, y, k] =
+          modeSelect.value === "gcr"
+            ? rgbToCmykGcr(r, g, b)
+            : rgbToCmykDirect(r, g, b);
+
+        const hex = toHex(r, g, b);
+        swatch.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+        nativePicker.value = hex;
+
+        if (syncInput) {
+          rgbInput.value = `${r}, ${g}, ${b}`;
+        }
+
+        outRgb.textContent = `${r}, ${g}, ${b}`;
+        outHex.textContent = hex;
+        outNorm.textContent = `${(r / 255).toFixed(2)}, ${(g / 255).toFixed(2)}, ${(b / 255).toFixed(2)}`;
+
+        valC.textContent = `${c}%`;
+        valM.textContent = `${m}%`;
+        valY.textContent = `${y}%`;
+        valK.textContent = `${k}%`;
+
+        currentCopyText = `${c}, ${m}, ${y}, ${k}`;
+        copyString.textContent = currentCopyText;
+      }
+
+      /**
+       * Copia affidabile negli appunti con fallback execCommand per ambienti sandbox/iframe
+       */
+      async function copyToClipboard(text) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch (_) {
+          // Procede al fallback
+        }
+
+        try {
+          const temp = document.createElement("textarea");
+          temp.value = text;
+          temp.setAttribute("readonly", "");
+          temp.style.position = "fixed";
+          temp.style.opacity = "0";
+          document.body.appendChild(temp);
+          temp.select();
+          const ok = document.execCommand("copy");
+          document.body.removeChild(temp);
+          return ok;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      // Event listener: input testuale
+      rgbInput.addEventListener("input", (e) => {
+        const parsed = parseInputColor(e.target.value);
+        if (parsed) {
+          render(parsed, false);
+          setStatus("");
+        }
+      });
+
+      // Event listener: selettore colore nativo del browser
+      nativePicker.addEventListener("input", (e) => {
+        const parsed = parseInputColor(e.target.value);
+        if (parsed) {
+          render(parsed, true);
+          setStatus("");
+        }
+      });
+
+      // Event listener: cambio algoritmo (Diretta / GCR)
+      modeSelect.addEventListener("change", () => {
+        render(currentRgb, false);
+      });
+
+      // Event listener: EyeDropper API
+      eyeDropperBtn.addEventListener("click", async () => {
+        try {
+          const dropper = new EyeDropper();
+          const result = await dropper.open();
+          const parsed = parseInputColor(result.sRGBHex);
+          if (parsed) {
+            render(parsed, true);
+            setStatus("Colore campionato dallo schermo.");
+          }
+        } catch (_) {
+          setStatus("Campionamento annullato.", true);
+        }
+      });
+
+      // Event listener: Incolla da appunti con fallback esplicito in caso di permessi bloccati
+      pasteBtn.addEventListener("click", async () => {
+        try {
+          if (!navigator.clipboard || !navigator.clipboard.readText) {
+            throw new Error("API clipboard non disponibile");
+          }
+          const text = await navigator.clipboard.readText();
+          const parsed = parseInputColor(text);
+          if (parsed) {
+            rgbInput.value = text.trim();
+            render(parsed, false);
+            setStatus("Valore RGB/Hex letto dagli appunti.");
+          } else {
+            setStatus("Gli appunti non contengono un valore RGB o Hex valido.", true);
+          }
+        } catch (_) {
+          rgbInput.focus();
+          setStatus("Permesso appunti bloccato dal browser: usa Ctrl+V (o Cmd+V) ovunque nella finestra.", true);
+        }
+      });
+
+      // Event listener: intercettazione globale di Ctrl+V / Cmd+V su tutta la finestra
+      document.addEventListener("paste", (e) => {
+        const clipboardData = e.clipboardData || window.clipboardData;
+        if (!clipboardData) return;
+
+        const text = clipboardData.getData("text");
+        if (!text) return;
+
+        const parsed = parseInputColor(text);
+        if (parsed) {
+          e.preventDefault();
+          const trimmed = text.trim();
+          rgbInput.value = trimmed;
+          render(parsed, false);
+          setStatus("Colore incollato e convertito.");
+        } else if (document.activeElement !== rgbInput) {
+          setStatus("Testo incollato non riconosciuto come RGB o Hex.", true);
+        }
+      });
+
+      // Event listener: Copia risultato CMYK
+      copyBtn.addEventListener("click", async () => {
+        const success = await copyToClipboard(currentCopyText);
+        if (success) {
+          setStatus(`Copiato negli appunti: ${currentCopyText}`);
+        } else {
+          setStatus("Copia automatica non consentita: seleziona manualmente la stringa CMYK.", true);
+        }
+      });
+
+      // Inizializzazione iniziale
+      render(currentRgb, false);
+    })();
+  </script>
+</body>
+</html>
