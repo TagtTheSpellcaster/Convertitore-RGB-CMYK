@@ -1,9 +1,11 @@
 # Convertitore RGB → CMYK
 
-Applicazione web locale a singolo file HTML per convertire valori colore da RGB/Hex a percentuali CMYK.
+![Versione](https://img.shields.io/badge/versione-1.0-blue)
+![Licenza](https://img.shields.io/badge/licenza-GPL--3.0-green)
+![Piattaforma](https://img.shields.io/badge/piattaforma-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+![Dipendenze](https://img.shields.io/badge/dipendenze-nessuna-brightgreen)
 
-Versione: 1.0  
-Licenza: GNU General Public License v3.0 (GPL-3.0)
+Applicazione web locale a singolo file HTML per convertire valori colore da RGB/Hex a percentuali CMYK.
 
 ## Caratteristiche
 
